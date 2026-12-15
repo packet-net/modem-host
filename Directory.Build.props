@@ -1,0 +1,34 @@
+<Project>
+
+  <PropertyGroup>
+    <TargetFramework>net10.0</TargetFramework>
+    <Nullable>enable</Nullable>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <TreatWarningsAsErrors>true</TreatWarningsAsErrors>
+    <ManagePackageVersionsCentrally>true</ManagePackageVersionsCentrally>
+    <InvariantGlobalization>true</InvariantGlobalization>
+    <LangVersion>latest</LangVersion>
+  </PropertyGroup>
+
+  <!-- Package identity + SemVer. The public API is locked by an approval test
+       (tests/Packet.ModemHost.Tests/PublicApiTests.cs); see docs/versioning.md for the
+       MAJOR/MINOR/PATCH policy that governs bumps to this Version. -->
+  <PropertyGroup>
+    <Version>0.1.0</Version>
+    <PackageId>Packet.ModemHost</PackageId>
+    <Title>Packet.ModemHost</Title>
+    <Description>Modem-neutral host interface for packet radio modems, for .NET. The interface between a packet host and a modem, with nothing about OFDM-FM, AX.25, audio or KISS in it.</Description>
+    <Authors>Tom Fanning M0LTE</Authors>
+    <Company>packet.net</Company>
+    <Copyright>Copyright (c) 2026 packet.net</Copyright>
+    <PackageLicenseExpression>MIT</PackageLicenseExpression>
+    <PackageProjectUrl>https://github.com/packet-net/modem-host</PackageProjectUrl>
+    <RepositoryUrl>https://github.com/packet-net/modem-host</RepositoryUrl>
+    <RepositoryType>git</RepositoryType>
+    <PublishRepositoryUrl>true</PublishRepositoryUrl>
+    <PackageReadmeFile>README.md</PackageReadmeFile>
+    <IncludeSymbols>true</IncludeSymbols>
+    <SymbolPackageFormat>snupkg</SymbolPackageFormat>
+  </PropertyGroup>
+
+</Project>
