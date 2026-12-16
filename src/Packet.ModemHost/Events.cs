@@ -32,6 +32,9 @@ public enum Addressing
 
     /// <summary>To everyone, for one address the sender had not located (<see cref="ReceivedEvent.For"/> is that address, known only by its key). The modem does not filter on it: the datagram may be for one of the host's addresses or for another modem's.</summary>
     ForAddressNotYetLocated = 2,
+
+    /// <summary>The modem cannot tell how the burst was addressed, as a plain KISS modem that sees only opaque frame bytes.</summary>
+    Unknown = 3,
 }
 
 /// <summary>A datagram arrived.</summary>
@@ -84,6 +87,9 @@ public enum LinkKnowledge
 
     /// <summary>A report from another modem.</summary>
     Report = 2,
+
+    /// <summary>A fixed value from configuration, as a plain modem gives.</summary>
+    Configured = 3,
 }
 
 /// <summary>What the modem knows of the link to a link address the host has sent to changed.</summary>

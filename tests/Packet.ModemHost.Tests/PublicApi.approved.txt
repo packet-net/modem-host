@@ -5,6 +5,7 @@ namespace Packet.ModemHost
         ToThisStation = 0,
         ToEveryone = 1,
         ForAddressNotYetLocated = 2,
+        Unknown = 3,
     }
     public readonly struct BurstFinishedEvent : System.IEquatable<Packet.ModemHost.BurstFinishedEvent>
     {
@@ -49,6 +50,7 @@ namespace Packet.ModemHost
         Cancelled = 0,
         Expired = 1,
         NoLongerFits = 2,
+        LinkClosed = 3,
     }
     public readonly struct DroppedEvent : System.IEquatable<Packet.ModemHost.DroppedEvent>
     {
@@ -60,6 +62,27 @@ namespace Packet.ModemHost
     {
         public HostTag(long Value) { }
         public long Value { get; init; }
+    }
+    public interface IPacketModem
+    {
+        Packet.ModemHost.ModemCapabilities Capabilities { get; }
+        double NowSeconds { get; }
+        event System.Action<Packet.ModemHost.BurstFinishedEvent>? BurstFinished;
+        event System.Action<Packet.ModemHost.BurstNotDecodedEvent>? BurstNotDecoded;
+        event System.Action<Packet.ModemHost.ChannelBusyEvent>? ChannelBusy;
+        event System.Action<Packet.ModemHost.ChannelOccupancyEvent>? ChannelOccupancyReported;
+        event System.Action<Packet.ModemHost.CongestionEvent>? Congestion;
+        event System.Action<Packet.ModemHost.DroppedEvent>? Dropped;
+        event System.Action<Packet.ModemHost.LinkStateEvent>? LinkState;
+        event System.Action<Packet.ModemHost.PathReportEvent>? PathReport;
+        event System.Action<Packet.ModemHost.ReceivedEvent>? Received;
+        event System.Action<Packet.ModemHost.ReceivingEvent>? Receiving;
+        event System.Action<Packet.ModemHost.TransmittedEvent>? Transmitted;
+        int Cancel(Packet.ModemHost.HostTag tag);
+        int Cancel(Packet.ModemHost.LinkAddress address);
+        Packet.ModemHost.SendResult Send(System.ReadOnlyMemory<byte> datagram, Packet.ModemHost.LinkAddress to, Packet.ModemHost.LinkAddress from, byte protocol, Packet.ModemHost.HostTag tag, bool reportWanted = false, Packet.ModemHost.SendPriority priority = 0);
+        Packet.ModemHost.IdentityResult SetIdentity(string callsign);
+        System.Collections.Generic.IReadOnlyList<Packet.ModemHost.LinkStateEvent> Snapshot();
     }
     public enum IdentityResult
     {
@@ -92,6 +115,7 @@ namespace Packet.ModemHost
         FirstContact = 0,
         OwnEstimate = 1,
         Report = 2,
+        Configured = 3,
     }
     public enum LinkPathState
     {
@@ -123,6 +147,25 @@ namespace Packet.ModemHost
         public double? RecommendedRateBitsPerSecond { get; init; }
         public double? ReplyWaitTypicalSeconds { get; init; }
         public double? ReplyWaitUpperSeconds { get; init; }
+    }
+    public sealed class ModemCapabilities : System.IEquatable<Packet.ModemHost.ModemCapabilities>
+    {
+        public ModemCapabilities() { }
+        public bool Adaptive { get; init; }
+        public bool BurstNotDecoded { get; init; }
+        public bool Cancel { get; init; }
+        public bool ChannelBusy { get; init; }
+        public bool Congestion { get; init; }
+        public bool ExactTransmitted { get; init; }
+        public bool ExpeditedFirstSlot { get; init; }
+        public bool Occupancy { get; init; }
+        public bool PathReport { get; init; }
+        public bool Quality { get; init; }
+        public bool ReceivingBracket { get; init; }
+        public bool ReplyWait { get; init; }
+        public bool SenderAddress { get; init; }
+        public static Packet.ModemHost.ModemCapabilities AdaptiveModem { get; }
+        public static Packet.ModemHost.ModemCapabilities PlainModem { get; }
     }
     public readonly struct PathReportEvent : System.IEquatable<Packet.ModemHost.PathReportEvent>
     {

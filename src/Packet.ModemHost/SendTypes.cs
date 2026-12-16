@@ -16,11 +16,14 @@ public enum DropReason
     /// <summary>The host cancelled it.</summary>
     Cancelled = 0,
 
-    /// <summary>It waited in the queue too long. Not raised yet: a queue is bounded in airtime and the host cancels what it no longer wants.</summary>
+    /// <summary>It waited too long, for example a KISS TNC that never acknowledged it.</summary>
     Expired = 1,
 
     /// <summary>The link's format fell after the datagram was accepted, and the datagram is now larger than one burst at the format carries. The host sees the new room in <see cref="LinkStateEvent"/>.</summary>
     NoLongerFits = 2,
+
+    /// <summary>The link to the modem closed, for example a KISS TNC's connection, before the datagram went.</summary>
+    LinkClosed = 3,
 }
 
 /// <summary>What the modem's <c>Send</c> did with a datagram.</summary>
