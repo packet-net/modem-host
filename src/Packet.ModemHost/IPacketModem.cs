@@ -78,7 +78,7 @@ public interface IPacketModem
     /// <summary>Raised for a datagram that will not go out. Every accepted datagram gets exactly one of this or <see cref="Transmitted"/>.</summary>
     event Action<DroppedEvent>? Dropped;
 
-    /// <summary>Raised when a measured path changes, only when <see cref="ModemCapabilities.Adaptive"/> is true. A modem with <see cref="ModemCapabilities.Adaptive"/> false raises one <see cref="LinkStateEvent"/> with <see cref="LinkKnowledge.Configured"/> for an address the first time the host sends to it, and <see cref="Snapshot"/> gives the same answer.</summary>
+    /// <summary>Raised when what the modem knows of a link changes: with <see cref="ModemCapabilities.Adaptive"/> true, when a measured path changes; with it false, once per address with <see cref="LinkKnowledge.Configured"/> the first time the host sends to it. <see cref="Snapshot"/> gives the same answer.</summary>
     event Action<LinkStateEvent>? LinkState;
 
     /// <summary>Raised when the channel becomes busy or clear, only when <see cref="ModemCapabilities.ChannelBusy"/> is true.</summary>
