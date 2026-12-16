@@ -27,10 +27,11 @@ public class LinkAddressTests
     [Fact]
     public void The_Worked_Example_In_The_Document_Is_What_The_Key_Is()
     {
-        // docs/adaptation-protocol.md, "Link address keys": the address M0LTE-1 (ASCII 4D 30 4C 54 45 2D 31) has the key 6EEC7110, sent as the four bytes 6E EC 71 10.
+        // M0LTE.OfdmFm's docs/adaptation-protocol.md, "Link address keys": the address M0LTE-1 (ASCII 4D 30 4C 54 45 2D 31) has the key 6EEC7110, sent as the four bytes 6E EC 71 10.
         LinkAddress address = LinkAddress.FromAscii("M0LTE-1");
         Convert.ToHexString(address.Bytes).Should().Be("4D304C54452D31");
         address.Key.Should().Be(0x6EEC7110u);
+        LinkAddress.FromAscii("G9XYZ").Key.Should().Be(0xB97C7FB1u, "the document's second key");
     }
 
     [Theory]

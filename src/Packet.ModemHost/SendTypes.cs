@@ -48,6 +48,6 @@ public enum IdentityResult
     /// <summary>Not 1 to 16 characters of A to Z, 0 to 9, '/' and '-'. Nothing changes.</summary>
     Invalid = 1,
 
-    /// <summary>The modem has a different callsign already. Nothing changes: to change callsign, make a new modem.</summary>
+    /// <summary>The modem has a different callsign already. Nothing changes: to change callsign, make a new modem instance.</summary>
     Different = 2,
 }

@@ -88,7 +88,7 @@ public enum LinkKnowledge
 
 /// <summary>What the modem knows of the link to a link address the host has sent to changed.</summary>
 /// <param name="Address">The address.</param>
-/// <param name="Located">True when the modem knows where the address lives; the other fields then describe the link to that modem. False when it does not: datagrams for it go to everyone with a For item,
+/// <param name="Located">True when the modem knows where the address lives; the other fields then describe the link to that modem. False when it does not: datagrams for it go to everyone, marked for that address,
 /// the format and rate are null, <paramref name="Knowledge"/> is <see cref="LinkKnowledge.FirstContact"/>, and <paramref name="DatagramRoom"/> is the room in a burst to everyone for one address.</param>
 /// <param name="Format">The format now used to it, or null if none yet.</param>
 /// <param name="RateBitsPerSecond">That format's rate, bit/s, or null: the rate the modem sends to the address at.</param>
@@ -96,10 +96,10 @@ public enum LinkKnowledge
 /// <param name="DatagramRoom">The largest datagram, in bytes, one burst to it now carries.</param>
 /// <param name="Knowledge">Where the format came from.</param>
 /// <param name="AgeSeconds">How old that knowledge is.</param>
-/// <param name="Gone">True when the address was located and the modem forgot it: the modem it lived at went unheard for ten minutes, its number changed hands, or a clash moved it. It is then not located.</param>
-/// <param name="BurstRoom">The bytes one burst to the address carries within the modem's airtime ceiling, at the format now used, less the prelude and the block of items the burst needs; a datagram takes its own two-byte length as well.
+/// <param name="Gone">True when the address was located and the modem forgot it: for example, the modem it lived at went unheard. It is then not located.</param>
+/// <param name="BurstRoom">The bytes one burst to the address carries within the modem's airtime ceiling, at the format now used, less the modem's own overhead in the burst; a datagram takes its own two-byte length as well.
 /// Control items that carry no datagram are not counted, as the modem leaves them out when a datagram would not otherwise fit. For an address not located, the burst is one to everyone for the address, at
-/// the first-contact format. It is the figure a link layer divides by its frame size to get frames per burst.</param>
+/// the modem's first-contact rate. It is the figure a link layer divides by its frame size to get frames per burst.</param>
 /// <param name="ReplyWaitTypicalSeconds">The typical reply wait for the path, for a full burst at the current format (the burst room's burst): seconds from <see cref="TransmittedEvent.TimeOutSeconds"/> to the start of a prompt reply. Until the neighbour's turn-round has been measured this is the modem's constant for a full burst at this format; afterwards it is the median of the recent measured excess over the decode plus the full burst's decode estimate, never below that constant. Null for an address not located, where no path is known.</param>
 /// <param name="ReplyWaitUpperSeconds">The upper reply wait for the same full burst: the same with the longer notice time used when no carrier indication is supplied and the ordinary access wait a reply that misses the first slot pays, or the high of the recent measured excess plus the full burst's decode estimate once one has been measured, never below the modem's upper constant at this format. It is never below <see cref="LinkStateEvent.ReplyWaitTypicalSeconds"/>. Null for an address not located.
 /// A retry timer started at a burst's end takes <see cref="TransmittedEvent.ReplyWaitUpperSeconds"/> for that burst, not this full-burst figure. The measured figures count no time the channel was busy with another modem.</param>
@@ -116,8 +116,8 @@ public enum LinkPathState
     /// <summary>A burst that asked for a report went unanswered, and the modem is asking with a query until it hears a report or gives up.</summary>
     BeingQueried = 1,
 
-    /// <summary>A query gave up after its six attempts and nothing has been heard since, or the address was located and the modem has forgotten it: the modem it lived at went unheard for ten minutes, its number changed hands,
-    /// or a clash moved it. It is not located in the forgetful case; after a give-up the address stays located and its traffic goes again, but the path is not called up until the modem is heard.</summary>
+    /// <summary>A query gave up and nothing has been heard since, or the address was located and the modem has forgotten it: for example, the modem it lived at
+    /// went unheard. It is not located in the forgetful case; after a give-up the address stays located and its traffic goes again, but the path is not called up until the modem is heard.</summary>
     Gone = 2,
 }
 

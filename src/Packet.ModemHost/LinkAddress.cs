@@ -2,7 +2,7 @@ namespace Packet.ModemHost;
 
 /// <summary>
 /// A link address, as the host gives it: 1 to 32 opaque bytes that are compared and never interpreted (for AX.25, the bytes of a callsign and SSID in whatever form the host likes).
-/// Equal when the bytes are equal. The bytes are copied in, so the value never changes. On the air an address travels as its <see cref="Key"/>.
+/// Equal when the bytes are equal. The bytes are copied in, so the value never changes. A modem may send an address on the air as its <see cref="Key"/>, a defined hash of the bytes.
 /// </summary>
 public readonly struct LinkAddress : IEquatable<LinkAddress>
 {
@@ -51,7 +51,7 @@ public readonly struct LinkAddress : IEquatable<LinkAddress>
     }
 
     /// <summary>
-    /// The reserved address of everyone: a datagram sent to it goes out as a burst for every modem, with no For and no report, and events about it (<see cref="TransmittedEvent"/>, <see cref="CongestionEvent"/>)
+    /// The reserved address of everyone: a datagram sent to it goes to every station, with no addressee and no report, and events about it (<see cref="TransmittedEvent"/>, <see cref="CongestionEvent"/>)
     /// carry it. It is not equal to any address made from bytes, and has no key.
     /// </summary>
     public static LinkAddress Everyone { get; } = new(true);
@@ -73,8 +73,8 @@ public readonly struct LinkAddress : IEquatable<LinkAddress>
     }
 
     /// <summary>
-    /// The key the address travels as on the air: the payload's own CRC-32 (polynomial 0x04C11DB7, started at all ones, most significant bit first, nothing reflected or inverted) run over the address's bytes,
-    /// each byte most significant bit first. Sent most significant byte first. A host compares it with the key of a <see cref="ReceivedEvent"/>'s For address to tell whether a datagram was meant for one of its addresses.
+    /// A defined hash of the address that a modem may send in its place: a CRC-32 (polynomial 0x04C11DB7, started at all ones, most significant bit first, nothing reflected or inverted) run over the address's bytes,
+    /// each byte most significant bit first, sent most significant byte first. OFDM-FM sends addresses this way. A host compares it with the key of a <see cref="ReceivedEvent"/>'s For address to tell whether a datagram was meant for one of its addresses.
     /// </summary>
     /// <exception cref="InvalidOperationException">The address is <see cref="Everyone"/> or empty: they have no key.</exception>
     public uint Key
