@@ -4,4 +4,8 @@ The modem-neutral host interface for packet radio modems in .NET: the types a pa
 
 It is meant to replace KISS as the way a host talks to a modem, with KISS behind it as a compatibility shim.
 
+The interface is `IPacketModem`: `Capabilities`, `NowSeconds`, `SetIdentity`, `Send`, `Cancel`, `Snapshot` and the events a modem raises. `ModemCapabilities` says what a modem can honestly do: every field is false by default, `AdaptiveModem` has all fields true and `PlainModem` has all fields false. A KISS TNC behind the interface reports `PlainModem`, with `ExactTransmitted` true only when the TNC supports ACKMODE; it accepts and ignores addresses and never raises the adaptive events.
+
+The contract a modem keeps, the threading rules and what a host may rely on when a capability is false are in [docs/contract.md](docs/contract.md).
+
 Pre-release: the API is still settling (see [docs/versioning.md](docs/versioning.md)).

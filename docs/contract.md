@@ -1,0 +1,65 @@
+# The modem host contract
+
+`IPacketModem` is how a packet host talks to a modem. This document says what a modem must keep and what a host may rely on. The public surface is locked by the approval snapshot in `tests/Packet.ModemHost.Tests/PublicApi.approved.txt`; the version policy is in `docs/versioning.md`.
+
+## Threads
+
+- `NowSeconds` is the modem's clock, in seconds. Every time in an event is on it.
+- The host calls `SetIdentity`, `Send`, `Cancel` and `Snapshot` from outside an event handler and serialises its calls; a modem may assume no two operations run at once.
+- A modem may raise events on its own thread, with its own lock held.
+- A handler returns promptly, must not block on another thread that calls the modem, and copies any memory it keeps: `ReceivedEvent.Datagram` is valid only during the call. It calls nothing on the modem except `NowSeconds`.
+- `NowSeconds` must be safe to call from inside a handler while the modem's lock is held, and raises nothing.
+- Handlers of one event run in subscription order. The host subscribes before it sends.
+- A modem may raise events before a host call returns.
+
+## Datagram outcomes
+
+- A datagram refused by `Send` (any result other than `SendResult.Accepted`) is not queued and gets no `Transmitted` or `Dropped` event.
+- Every datagram `Send` accepts ends in exactly one `TransmittedEvent` or one `DroppedEvent`, never both and never twice. Both carry the datagram's `HostTag`; `Transmitted` carries its `Address` too.
+- A datagram already in a burst cannot be recalled. `Cancel` reaches only datagrams still queued and raises `Dropped` with `DropReason.Cancelled` for each one it removes.
+
+## Capabilities
+
+`ModemCapabilities` says what a modem does. Every field is false unless the modem sets it. A host branches on the fields it needs.
+
+| Field | When true | When false: what a host may rely on |
+| --- | --- | --- |
+| `Adaptive` | Rate, format and room change per address, and `LinkState` describes a real path. | Rate, format and room do not change per address, and `LinkState` is not a measured path. A fixed answer from configuration is marked `LinkKnowledge.Configured` and comes from `Snapshot`; the host must not wait for `LinkState` updates. |
+| `ExactTransmitted` | `Transmitted` is raised when the burst has left the transmitter. | `Transmitted` is raised on write and is approximate: it may come before the burst leaves, and its time and airtime are estimates. |
+| `Cancel` | `Cancel` removes queued datagrams that have not gone into a burst, raises `Dropped` with `DropReason.Cancelled` for each, and returns the count. | Both `Cancel` calls return 0, remove nothing and raise nothing. |
+| `ChannelBusy` | `ChannelBusy` is raised when the channel becomes busy or clear. | `ChannelBusy` is never raised; a host must not rely on it. |
+| `ReceivingBracket` | `Receiving` and `BurstFinished` bracket each received burst: one `Receiving`, the burst's `Received` datagrams, one `BurstFinished` with the same `From`. | Neither `Receiving` nor `BurstFinished` is raised. `Received` datagrams still arrive. |
+| `ReplyWait` | The reply wait figures on `TransmittedEvent` and `LinkStateEvent` are filled. | The reply wait figures on `TransmittedEvent` are zero and not to be used (see below); those on `LinkStateEvent` are null. |
+| `PathReport` | `reportWanted` is carried and `PathReport` is raised. | `reportWanted` is ignored and `PathReport` is never raised. |
+| `BurstNotDecoded` | `BurstNotDecoded` is raised. | `BurstNotDecoded` is never raised. |
+| `Congestion` | `Congestion` is raised when a queue fills and when it drains. | `Congestion` is never raised; a host must not wait for it. |
+| `Occupancy` | `ChannelOccupancyReported` is raised. | `ChannelOccupancyReported` is never raised. |
+| `ExpeditedFirstSlot` | An expedited datagram can use the priority slot on air. | An expedited datagram only moves ahead of ordinary ones in the modem's own queue; it is not given the priority slot on air. |
+| `SenderAddress` | `Received` says who sent the datagram (`From`) and whom it was for (`For`, when not for this station), with `Addressing`. | `ReceivedEvent.From` and `ReceivedEvent.For` are null, and `ReceivedEvent.Addressing` is `Addressing.Unknown`. |
+| `Quality` | `Received` carries a quality figure in `QualityDb`. | `ReceivedEvent.QualityDb` is null. |
+
+## Reply waits
+
+When `ReplyWait` is false, `TransmittedEvent.ReplyWaitTypicalSeconds` and `TransmittedEvent.ReplyWaitUpperSeconds` are zero and not to be used. Zero is not a reply wait: a host keeps its own timer and ignores these fields. They are non-nullable at 0.1.0. `LinkStateEvent`'s reply waits are null when not filled.
+
+## A KISS TNC behind the interface
+
+A KISS shim reports `PlainModem`, with `ExactTransmitted` true only when the TNC supports ACKMODE. With ACKMODE, `Transmitted` follows the TNC's echo; without it, `Transmitted` is raised on write and is approximate.
+
+- `Send` accepts and ignores `to` and `from` (the AX.25 frame carries its own addresses), ignores `reportWanted`, and moves an expedited datagram ahead of ordinary ones only in its own queue.
+- `Cancel` returns 0.
+- `SetIdentity` checks and keeps the callsign; the TNC identifies or does not.
+- `LinkState` is never raised. `Snapshot` gives one fixed answer per address from configuration, marked `LinkKnowledge.Configured`.
+- `Receiving`, `BurstFinished`, `ChannelBusy`, `PathReport`, `BurstNotDecoded`, `Congestion` and `ChannelOccupancyReported` are never raised.
+- `Received` carries a whole AX.25 frame with protocol `0x00` (`LinkProtocol.Ax25Frame`), `Addressing.Unknown`, null `From`, null `For` and null `QualityDb`.
+
+## Not in the interface
+
+- A `Send` that names a format: a bench feature of one modem, kept beside the interface on that modem.
+- `ModemSentEvent` and `ModemSentKind`: one modem's own burst kinds (announcement, clash, sounding, calibration).
+- `IdentifiedEvent`: it carries one modem's identification capability number.
+- `TransmitRequestEvent`, `WithdrawRequestEvent`, `IdentificationDueEvent`, `SenderKeyUp`, `ChannelOccupancySnapshot`, `TraceEvent` and `TraceLevel`: the audio side and diagnostics of one modem, not the packet host's side. Channel occupancy reaches the host as `ChannelOccupancyReported`.
+- Morse identification, the identification note and notices: the host's policy, not the modem.
+- `LinkTuner`, `LinkView`, `Tuning` and the `ReplyWait` arithmetic: one modem's arithmetic. The generic reply wait figures are on the events.
+- Sample counts and sample rates: sound card terms; `NowSeconds` is the modem's clock.
+- A wire format: this package is the in-process C# interface. A socket encoding is not defined here.
