@@ -142,10 +142,19 @@ internal sealed class PlainFakeModem : IPacketModem
             return SendResult.TooLarge;
         }
 
-        if (!to.IsEveryone && !_sentTo.Contains(to))
+        if (!to.IsEveryone)
         {
-            _sentTo.Add(to);
-            LinkState?.Invoke(ConfiguredLinkState(to));
+            // One station per key: a key-only address reaches the station first sent to by its full address, and events carry that first address.
+            int known = _sentTo.FindIndex(a => a.Key == to.Key);
+            if (known < 0)
+            {
+                _sentTo.Add(to);
+                LinkState?.Invoke(ConfiguredLinkState(to));
+            }
+            else
+            {
+                to = _sentTo[known];
+            }
         }
 
         var item = new Pending(datagram.ToArray(), to, tag, priority == SendPriority.Expedited);
@@ -342,7 +351,7 @@ internal sealed class PlainFakeModem : IPacketModem
         Located: true,
         Format: _format,
         RateBitsPerSecond: _rateBitsPerSecond,
-        RecommendedRateBitsPerSecond: _rateBitsPerSecond,
+        RecommendedRateBitsPerSecond: null,
         DatagramRoom: _datagramRoom,
         Knowledge: LinkKnowledge.Configured,
         AgeSeconds: 0,

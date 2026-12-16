@@ -14,7 +14,7 @@
        (tests/Packet.ModemHost.Tests/PublicApiTests.cs); see docs/versioning.md for the
        MAJOR/MINOR/PATCH policy that governs bumps to this Version. -->
   <PropertyGroup>
-    <Version>0.1.0</Version>
+    <Version>0.1.1</Version>
     <PackageId>Packet.ModemHost</PackageId>
     <Title>Packet.ModemHost</Title>
     <Description>Modem-neutral host interface for packet radio modems, for .NET. The interface between a packet host and a modem, with nothing about OFDM-FM, AX.25, audio or KISS in it.</Description>

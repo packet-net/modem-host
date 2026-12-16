@@ -288,7 +288,7 @@ public class PlainModemContractTests
         link.Located.Should().BeTrue();
         link.Format.Should().Be(3);
         link.RateBitsPerSecond.Should().Be(4800);
-        link.RecommendedRateBitsPerSecond.Should().Be(4800);
+        link.RecommendedRateBitsPerSecond.Should().BeNull("a plain modem recommends nothing to anyone");
         link.DatagramRoom.Should().Be(300);
         link.BurstRoom.Should().Be(300);
         link.Knowledge.Should().Be(LinkKnowledge.Configured);
@@ -327,7 +327,7 @@ public class PlainModemContractTests
             link.Located.Should().BeTrue();
             link.Format.Should().Be(4);
             link.RateBitsPerSecond.Should().Be(9600);
-            link.RecommendedRateBitsPerSecond.Should().Be(9600);
+            link.RecommendedRateBitsPerSecond.Should().BeNull("a plain modem recommends nothing to anyone");
             link.DatagramRoom.Should().Be(300);
             link.BurstRoom.Should().Be(300);
             link.Knowledge.Should().Be(LinkKnowledge.Configured);
@@ -361,6 +361,23 @@ public class PlainModemContractTests
         outcomes.Transmitted[1].Address.Should().Be(LinkAddress.Everyone);
         linkStates.Select(e => e.Address).Should().Equal(keyOnlyBob);
         modem.Snapshot().Select(e => e.Address).Should().Equal(keyOnlyBob);
+    }
+
+    [Fact]
+    public void An_address_and_its_key_only_form_are_one_station_and_events_carry_the_first_address_given()
+    {
+        var modem = new PlainFakeModem(rateBitsPerSecond: 1200);
+        modem.SetIdentity("M0LTE-1");
+        var linkStates = new List<LinkStateEvent>();
+        modem.LinkState += linkStates.Add;
+        var outcomes = RecordOutcomes(modem);
+
+        modem.Send(new byte[] { 1 }, Bob, Alice, LinkProtocol.Ax25Frame, new HostTag(1)).Should().Be(SendResult.Accepted);
+        modem.Send(new byte[] { 2 }, LinkAddress.FromKey(Bob.Key), Alice, LinkProtocol.Ax25Frame, new HostTag(2)).Should().Be(SendResult.Accepted);
+
+        linkStates.Select(e => e.Address).Should().Equal(Bob);
+        modem.Snapshot().Select(e => e.Address).Should().Equal(Bob);
+        outcomes.Transmitted.Select(e => e.Address).Should().Equal(Bob, Bob);
     }
 
     private static Outcomes RecordOutcomes(PlainFakeModem modem)
