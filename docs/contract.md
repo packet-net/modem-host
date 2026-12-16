@@ -15,7 +15,8 @@
 ## Datagram outcomes
 
 - A datagram refused by `Send` (any result other than `SendResult.Accepted`) is not queued and gets no `Transmitted` or `Dropped` event.
-- Every datagram `Send` accepts ends in exactly one `TransmittedEvent` or one `DroppedEvent`, never both and never twice. Both carry the datagram's `HostTag`; `Transmitted` carries its `Address` too. When the link to the modem closes, every datagram still waiting ends in `DroppedEvent` with `DropReason.LinkClosed`. After the host disposes the modem it raises nothing more and datagrams still queued get no outcome.
+- Addresses with the same `Key` are one station to every modem: a key-only address reaches the station first sent to by its full address, and events about it carry the first address the host gave.
+- Every datagram `Send` accepts ends in exactly one `TransmittedEvent` or one `DroppedEvent`, never both and never twice. Both carry the datagram's `HostTag`; `Transmitted` carries its `Address` too. When the modem closes, because its link went or the host closed or disposed it, every datagram still waiting ends in `DroppedEvent` with `DropReason.LinkClosed`; after that the modem raises nothing more.
 - A datagram already in a burst cannot be recalled. `Cancel` reaches only datagrams still queued and raises `Dropped` with `DropReason.Cancelled` for each one it removes.
 
 ## Capabilities
@@ -45,7 +46,7 @@ A KISS shim reports `PlainModem`, with `ExactTransmitted` true only when the TNC
 - `Send` accepts and ignores `to` and `from` (the AX.25 frame carries its own addresses), ignores `reportWanted`, and moves an expedited datagram ahead of ordinary ones only in its own queue.
 - `Cancel` returns 0.
 - `SetIdentity` checks and keeps the callsign; the TNC identifies or does not.
-- `LinkState` is raised once with `LinkKnowledge.Configured` for an address the first time the host sends to it; `Snapshot` gives the same answer.
+- `LinkState` is raised once with `LinkKnowledge.Configured` for an address the first time the host sends to it; `Snapshot` gives the same answer. `RecommendedRateBitsPerSecond` is null: a plain modem recommends nothing.
 - `Receiving`, `BurstFinished`, `ChannelBusy`, `PathReport`, `BurstNotDecoded`, `Congestion` and `ChannelOccupancyReported` are never raised.
 - `Received` carries a whole AX.25 frame with protocol `0x00` (`LinkProtocol.Ax25Frame`), `Addressing.Unknown`, null `From`, null `For` and null `QualityDb`.
 
