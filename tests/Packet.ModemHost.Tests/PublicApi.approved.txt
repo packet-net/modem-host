@@ -50,6 +50,7 @@ namespace Packet.ModemHost
         Cancelled = 0,
         Expired = 1,
         NoLongerFits = 2,
+        LinkClosed = 3,
     }
     public readonly struct DroppedEvent : System.IEquatable<Packet.ModemHost.DroppedEvent>
     {

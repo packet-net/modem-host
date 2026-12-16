@@ -4,8 +4,11 @@ namespace Packet.ModemHost.Tests.Support;
 /// A plain modem for tests, behaving as a KISS TNC behind the interface can. Everything in its
 /// capability statement is false except <c>ExactTransmitted</c> when it is built with ACKMODE.
 /// It accepts and ignores addresses, ignores <c>reportWanted</c>, moves expedited datagrams ahead
-/// of ordinary ones only in its own queue, never cancels, never raises the adaptive events and
-/// gives one fixed configured link state per address sent to.
+/// of ordinary ones only in its own queue, never cancels, raises one configured <see cref="LinkState"/>
+/// per address the first time the host sends to it and no other modem-originated events, settles
+/// ACKMODE writes to <see cref="Transmitted"/> on the echo or to <see cref="Dropped"/> with
+/// <see cref="DropReason.Expired"/> after an injectable timeout, and drops what is waiting with
+/// <see cref="DropReason.LinkClosed"/> when closed.
 /// </summary>
 internal sealed class PlainFakeModem : IPacketModem
 {
@@ -18,11 +21,13 @@ internal sealed class PlainFakeModem : IPacketModem
     private readonly double _rateBitsPerSecond;
     private readonly int _format;
     private readonly int _datagramRoom;
+    private readonly double _echoTimeoutSeconds;
     private string? _callsign;
     private Pending? _inFlight;
     private int _nextBurst;
+    private bool _closed;
 
-    public PlainFakeModem(bool ackMode = false, double rateBitsPerSecond = 1200, int format = 0, int datagramRoom = 2048)
+    public PlainFakeModem(bool ackMode = false, double rateBitsPerSecond = 1200, int format = 0, int datagramRoom = 2048, double echoTimeoutSeconds = 120)
     {
         if (!double.IsFinite(rateBitsPerSecond) || rateBitsPerSecond <= 0)
         {
@@ -39,15 +44,22 @@ internal sealed class PlainFakeModem : IPacketModem
             throw new ArgumentOutOfRangeException(nameof(datagramRoom));
         }
 
+        if (!double.IsFinite(echoTimeoutSeconds) || echoTimeoutSeconds < 0)
+        {
+            throw new ArgumentOutOfRangeException(nameof(echoTimeoutSeconds));
+        }
+
         _ackMode = ackMode;
         _rateBitsPerSecond = rateBitsPerSecond;
         _format = format;
         _datagramRoom = datagramRoom;
+        _echoTimeoutSeconds = echoTimeoutSeconds;
         Capabilities = ModemCapabilities.PlainModem with { ExactTransmitted = ackMode };
     }
 
     public ModemCapabilities Capabilities { get; }
 
+    /// <summary>The injected clock, in seconds. The test sets it; nothing waits on real time.</summary>
     public double NowSeconds { get; set; }
 
     /// <summary>When true, a write waits until <see cref="ReleaseNextWrite"/>; the first send starts the held write at once.</summary>
@@ -57,6 +69,8 @@ internal sealed class PlainFakeModem : IPacketModem
 
     /// <summary>The datagrams written to the TNC, in write order.</summary>
     public IReadOnlyList<byte[]> Written => _written;
+
+    public event Action<LinkStateEvent>? LinkState;
 
 #pragma warning disable CS0067 // A plain modem declares the interface's events and never raises these.
     public event Action<ReceivedEvent>? Received;
@@ -68,8 +82,6 @@ internal sealed class PlainFakeModem : IPacketModem
     public event Action<TransmittedEvent>? Transmitted;
 
     public event Action<DroppedEvent>? Dropped;
-
-    public event Action<LinkStateEvent>? LinkState;
 
     public event Action<ChannelBusyEvent>? ChannelBusy;
 
@@ -115,6 +127,11 @@ internal sealed class PlainFakeModem : IPacketModem
             throw new ArgumentException("A datagram needs one of the host's own addresses to be sent from.", nameof(from));
         }
 
+        if (_closed)
+        {
+            throw new InvalidOperationException("The modem is closed.");
+        }
+
         if (_callsign is null)
         {
             return SendResult.NoIdentity;
@@ -128,6 +145,7 @@ internal sealed class PlainFakeModem : IPacketModem
         if (!to.IsEveryone && !_sentTo.Contains(to))
         {
             _sentTo.Add(to);
+            LinkState?.Invoke(ConfiguredLinkState(to));
         }
 
         var item = new Pending(datagram.ToArray(), to, tag, priority == SendPriority.Expedited);
@@ -145,20 +163,7 @@ internal sealed class PlainFakeModem : IPacketModem
         var snapshot = new List<LinkStateEvent>(_sentTo.Count);
         foreach (LinkAddress address in _sentTo)
         {
-            snapshot.Add(new LinkStateEvent(
-                Address: address,
-                Located: true,
-                Format: _format,
-                RateBitsPerSecond: _rateBitsPerSecond,
-                RecommendedRateBitsPerSecond: _rateBitsPerSecond,
-                DatagramRoom: _datagramRoom,
-                Knowledge: LinkKnowledge.Configured,
-                AgeSeconds: 0,
-                Gone: false,
-                BurstRoom: _datagramRoom,
-                ReplyWaitTypicalSeconds: null,
-                ReplyWaitUpperSeconds: null,
-                PathState: null));
+            snapshot.Add(ConfiguredLinkState(address));
         }
 
         return snapshot;
@@ -212,6 +217,60 @@ internal sealed class PlainFakeModem : IPacketModem
         }
     }
 
+    /// <summary>Drops every datagram still waiting for its ACKMODE echo that has waited at least the timeout on <see cref="NowSeconds"/>, with <see cref="DropReason.Expired"/>.</summary>
+    public void ExpireEchoTimeouts()
+    {
+        if (_closed)
+        {
+            return;
+        }
+
+        for (int i = 0; i < _pendingAcks.Count;)
+        {
+            Pending item = _pendingAcks[i];
+            if (NowSeconds - item.WrittenAtSeconds >= _echoTimeoutSeconds)
+            {
+                _pendingAcks.RemoveAt(i);
+                Dropped?.Invoke(new DroppedEvent(item.Tag, DropReason.Expired));
+            }
+            else
+            {
+                i++;
+            }
+        }
+    }
+
+    /// <summary>
+    /// Closes the link to the modem: every datagram still waiting, in a held write, in the queue or for an ACKMODE echo,
+    /// ends in <see cref="DroppedEvent"/> with <see cref="DropReason.LinkClosed"/>. Idempotent; a <see cref="Send"/> after close throws.
+    /// </summary>
+    public void Close()
+    {
+        if (_closed)
+        {
+            return;
+        }
+
+        _closed = true;
+        List<Pending> waiting = [];
+        if (_inFlight is not null)
+        {
+            waiting.Add(_inFlight);
+            _inFlight = null;
+        }
+
+        waiting.AddRange(_pendingAcks);
+        waiting.AddRange(_expedited);
+        waiting.AddRange(_ordinary);
+        _pendingAcks.Clear();
+        _expedited.Clear();
+        _ordinary.Clear();
+        foreach (Pending item in waiting)
+        {
+            Dropped?.Invoke(new DroppedEvent(item.Tag, DropReason.LinkClosed));
+        }
+    }
+
     private void Drain()
     {
         while (!HoldWrites)
@@ -254,6 +313,7 @@ internal sealed class PlainFakeModem : IPacketModem
         _written.Add(item.Datagram);
         if (_ackMode)
         {
+            item.WrittenAtSeconds = NowSeconds;
             _pendingAcks.Add(item);
             return;
         }
@@ -276,6 +336,21 @@ internal sealed class PlainFakeModem : IPacketModem
             0,
             0));
     }
+
+    private LinkStateEvent ConfiguredLinkState(LinkAddress address) => new(
+        Address: address,
+        Located: true,
+        Format: _format,
+        RateBitsPerSecond: _rateBitsPerSecond,
+        RecommendedRateBitsPerSecond: _rateBitsPerSecond,
+        DatagramRoom: _datagramRoom,
+        Knowledge: LinkKnowledge.Configured,
+        AgeSeconds: 0,
+        Gone: false,
+        BurstRoom: _datagramRoom,
+        ReplyWaitTypicalSeconds: null,
+        ReplyWaitUpperSeconds: null,
+        PathState: null);
 
     private static bool IsValidCallsign(string? callsign)
     {
@@ -304,5 +379,7 @@ internal sealed class PlainFakeModem : IPacketModem
         public HostTag Tag { get; } = tag;
 
         public bool Expedited { get; } = expedited;
+
+        public double WrittenAtSeconds { get; set; }
     }
 }

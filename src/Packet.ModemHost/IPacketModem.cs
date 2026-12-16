@@ -5,7 +5,8 @@ namespace Packet.ModemHost;
 /// The contract a modem keeps is in docs/contract.md.
 /// </summary>
 /// <remarks>
-/// A host subscribes to the events before it sends. A modem may raise an event on its own thread with its own lock held. A handler returns promptly, copies any memory it keeps,
+/// A modem accepts <see cref="SetIdentity"/>, <see cref="Send"/>, <see cref="Cancel(HostTag)"/>, <see cref="Cancel(LinkAddress)"/> and <see cref="Snapshot"/> from any thread, outside its own event handlers, and serialises them itself.
+/// <see cref="NowSeconds"/> may also be read from inside a handler. A modem may raise an event on its own thread with its own lock held. A handler returns promptly, copies any memory it keeps,
 /// and calls nothing on the modem except <see cref="NowSeconds"/>. Handlers of one event run in subscription order.
 /// Every datagram that <see cref="Send"/> accepts ends in exactly one <see cref="Transmitted"/> or one <see cref="Dropped"/> event.
 /// </remarks>
@@ -58,7 +59,7 @@ public interface IPacketModem
 
     /// <summary>
     /// What the modem knows of every link address the host has sent to, taken now, in the order they were first sent to. <see cref="LinkAddress.Everyone"/> has no entry.
-    /// A modem with <see cref="ModemCapabilities.Adaptive"/> false gives one fixed answer from configuration per address, marked <see cref="LinkKnowledge.Configured"/>.
+    /// A modem with <see cref="ModemCapabilities.Adaptive"/> false gives one fixed answer from configuration per address, marked <see cref="LinkKnowledge.Configured"/>: the same answer as the <see cref="LinkState"/> it raised when the host first sent to that address.
     /// </summary>
     IReadOnlyList<LinkStateEvent> Snapshot();
 
@@ -77,7 +78,7 @@ public interface IPacketModem
     /// <summary>Raised for a datagram that will not go out. Every accepted datagram gets exactly one of this or <see cref="Transmitted"/>.</summary>
     event Action<DroppedEvent>? Dropped;
 
-    /// <summary>Raised when a measured path changes, only when <see cref="ModemCapabilities.Adaptive"/> is true. A non-adaptive modem does not raise it; its fixed answers come from <see cref="Snapshot"/>.</summary>
+    /// <summary>Raised when a measured path changes, only when <see cref="ModemCapabilities.Adaptive"/> is true. A modem with <see cref="ModemCapabilities.Adaptive"/> false raises one <see cref="LinkStateEvent"/> with <see cref="LinkKnowledge.Configured"/> for an address the first time the host sends to it, and <see cref="Snapshot"/> gives the same answer.</summary>
     event Action<LinkStateEvent>? LinkState;
 
     /// <summary>Raised when the channel becomes busy or clear, only when <see cref="ModemCapabilities.ChannelBusy"/> is true.</summary>

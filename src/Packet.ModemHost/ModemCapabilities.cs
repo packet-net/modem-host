@@ -6,10 +6,10 @@ namespace Packet.ModemHost;
 /// </summary>
 public sealed record ModemCapabilities
 {
-    /// <summary>Rate, format and room change per address, and <see cref="LinkStateEvent"/> describes a real path. False: a fixed-rate modem whose link state is one configured answer.</summary>
+    /// <summary>Rate, format and room change per address, and <see cref="LinkStateEvent"/> describes a real path. False: a fixed-rate modem whose link state is one configured answer, raised once for an address the first time the host sends to it and returned by <see cref="IPacketModem.Snapshot"/>.</summary>
     public bool Adaptive { get; init; }
 
-    /// <summary><see cref="IPacketModem.Transmitted"/> is raised when the burst has left the transmitter, not on write.</summary>
+    /// <summary><see cref="IPacketModem.Transmitted"/> is raised when the burst has left the transmitter, not on write. False: it is raised when the frame is written, and its time and airtime are estimates.</summary>
     public bool ExactTransmitted { get; init; }
 
     /// <summary><see cref="IPacketModem.Cancel(HostTag)"/> and <see cref="IPacketModem.Cancel(LinkAddress)"/> remove queued datagrams.</summary>
