@@ -8,9 +8,9 @@ namespace Packet.ModemHost.Tests.Support;
 /// per address the first time the host sends to it and no other modem-originated events, settles
 /// ACKMODE writes to <see cref="Transmitted"/> on the echo or to <see cref="Dropped"/> with
 /// <see cref="DropReason.Expired"/> after an injectable timeout, and drops what is waiting with
-/// <see cref="DropReason.LinkClosed"/> when closed.
+/// <see cref="DropReason.LinkClosed"/> then raises <see cref="Closed"/> once when closed.
 /// </summary>
-internal sealed class PlainFakeModem : IPacketModem
+internal sealed class PlainFakeModem : IPacketModem, IModemLifetime
 {
     private readonly List<Pending> _expedited = [];
     private readonly List<Pending> _ordinary = [];
@@ -69,6 +69,10 @@ internal sealed class PlainFakeModem : IPacketModem
 
     /// <summary>The datagrams written to the TNC, in write order.</summary>
     public IReadOnlyList<byte[]> Written => _written;
+
+    public bool IsClosed => _closed;
+
+    public event Action? Closed;
 
     public event Action<LinkStateEvent>? LinkState;
 
@@ -278,6 +282,8 @@ internal sealed class PlainFakeModem : IPacketModem
         {
             Dropped?.Invoke(new DroppedEvent(item.Tag, DropReason.LinkClosed));
         }
+
+        Closed?.Invoke();
     }
 
     private void Drain()
