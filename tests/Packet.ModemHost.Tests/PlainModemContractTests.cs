@@ -239,6 +239,59 @@ public class PlainModemContractTests
     }
 
     [Fact]
+    public void Closed_is_raised_once_after_every_link_closed_drop_and_nothing_follows_it()
+    {
+        var modem = new PlainFakeModem(ackMode: true) { HoldWrites = true };
+        modem.SetIdentity("M0LTE-1");
+        var sequence = new List<string>();
+        var closedSeenAsClosed = new List<bool>();
+        modem.Dropped += e => sequence.Add($"Dropped:{e.Tag.Value}:{e.Reason}");
+        modem.Transmitted += e => sequence.Add($"Transmitted:{e.Tag.Value}");
+        modem.Closed += () =>
+        {
+            sequence.Add("Closed");
+            closedSeenAsClosed.Add(modem.IsClosed);
+        };
+        modem.Send(new byte[] { 1 }, Bob, Alice, LinkProtocol.Ax25Frame, new HostTag(1)).Should().Be(SendResult.Accepted);
+        modem.Send(new byte[] { 2 }, Bob, Alice, LinkProtocol.Ax25Frame, new HostTag(2)).Should().Be(SendResult.Accepted);
+        modem.ReleaseNextWrite();
+        modem.IsClosed.Should().BeFalse();
+        sequence.Should().BeEmpty();
+
+        modem.Close();
+
+        sequence.Should().HaveCount(3);
+        sequence.Take(2).Should().OnlyContain(s => s.EndsWith(":LinkClosed") && s.StartsWith("Dropped:"));
+        sequence[2].Should().Be("Closed", "Closed follows every LinkClosed drop");
+        closedSeenAsClosed.Should().Equal(true);
+        modem.IsClosed.Should().BeTrue();
+
+        modem.Close();
+        modem.EchoAck(1);
+        modem.ExpireEchoTimeouts();
+        sequence.Should().HaveCount(3, "nothing follows Closed, and it is not raised twice");
+    }
+
+    [Fact]
+    public void A_closed_modem_with_nothing_waiting_still_raises_closed()
+    {
+        var modem = new PlainFakeModem();
+        IModemLifetime lifetime = modem;
+        int closed = 0;
+        int dropped = 0;
+        modem.Dropped += _ => dropped++;
+        lifetime.Closed += () => closed++;
+        lifetime.IsClosed.Should().BeFalse();
+
+        modem.Close();
+
+        closed.Should().Be(1);
+        dropped.Should().Be(0);
+        lifetime.IsClosed.Should().BeTrue();
+        (modem is IModemLifetime).Should().BeTrue("a host finds the interface with is");
+    }
+
+    [Fact]
     public void Received_for_a_kiss_frame_has_no_sender_no_addressee_no_quality_and_protocol_0x00()
     {
         var modem = new PlainFakeModem();

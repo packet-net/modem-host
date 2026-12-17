@@ -63,6 +63,11 @@ namespace Packet.ModemHost
         public HostTag(long Value) { }
         public long Value { get; init; }
     }
+    public interface IModemLifetime
+    {
+        bool IsClosed { get; }
+        event System.Action? Closed;
+    }
     public interface IPacketModem
     {
         Packet.ModemHost.ModemCapabilities Capabilities { get; }

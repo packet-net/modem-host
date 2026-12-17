@@ -7,7 +7,7 @@
 - `NowSeconds` is the modem's clock, in seconds. Every time in an event is on it.
 - A modem accepts `SetIdentity`, `Send`, `Cancel` and `Snapshot` from any thread, outside its own event handlers, and serialises them itself.
 - A modem may raise events on its own thread, with its own lock held.
-- A handler returns promptly, must not block on another thread that calls the modem, and copies any memory it keeps: `ReceivedEvent.Datagram` is valid only during the call. It calls nothing on the modem except `NowSeconds`.
+- A handler returns promptly, must not block on another thread that calls the modem, and copies any memory it keeps: `ReceivedEvent.Datagram` is valid only during the call. It calls nothing on the modem except `NowSeconds`, and `IsClosed` on a modem that has it.
 - `NowSeconds` must be safe to call from inside a handler while the modem's lock is held, and raises nothing.
 - Handlers of one event run in subscription order. The host subscribes before it sends.
 - A modem may raise events before a host call returns.
@@ -35,15 +35,25 @@
 | `BurstNotDecoded` | `BurstNotDecoded` is raised. | `BurstNotDecoded` is never raised. |
 | `Congestion` | `Congestion` is raised when a queue fills and when it drains. | `Congestion` is never raised; a host must not wait for it. |
 | `Occupancy` | `ChannelOccupancyReported` is raised. | `ChannelOccupancyReported` is never raised. |
-| `ExpeditedFirstSlot` | An expedited datagram can use the priority slot on air. | An expedited datagram only moves ahead of ordinary ones in the modem's own queue; it is not given the priority slot on air. |
+| `ExpeditedFirstSlot` | An expedited datagram can use the priority slot on air. | An expedited datagram is not given the priority slot on air. The modem may move it ahead of ordinary ones in its own queue; it need not, and a host may send everything as ordinary. |
 | `SenderAddress` | `Received` says who sent the datagram (`From`) and whom it was for (`For`, when not for this station), with `Addressing`. | `ReceivedEvent.From` and `ReceivedEvent.For` are null, and `ReceivedEvent.Addressing` is `Addressing.Unknown`. |
 | `Quality` | `Received` carries a quality figure in `QualityDb`. | `ReceivedEvent.QualityDb` is null. |
 
+## A modem that has closed
+
+`IModemLifetime` is optional. A host looks for it with `is`; a modem that does not implement it never says it has closed, and a host must not wait for it.
+
+- `IsClosed` is false until the modem closes, whether its link went or the host closed or disposed it.
+- On closing, every datagram still waiting ends in `DroppedEvent` with `DropReason.LinkClosed`, then `Closed` is raised once, on the modem's thread. Nothing follows it: no event of any kind, and `Closed` is not raised again.
+- `IsClosed` is already true when `Closed` is raised, so a handler may read it.
+- A modem with nothing waiting still raises `Closed`. This is what tells a host that its link has gone when nothing is queued.
+- The handler follows the rules under Threads: it returns promptly and calls nothing on the modem except `NowSeconds` and `IsClosed`.
+
 ## A KISS TNC behind the interface
 
-A KISS shim reports `PlainModem`, with `ExactTransmitted` true only when the TNC supports ACKMODE. With ACKMODE, `Transmitted` follows the TNC's echo; without it, `Transmitted` is raised on write and is approximate.
+A KISS shim reports `PlainModem`, with `ExactTransmitted` true only when the TNC supports ACKMODE. ACKMODE is one choice for the whole modem, not per datagram: it is what makes `ExactTransmitted` honest. With ACKMODE, `Transmitted` follows the TNC's echo; without it, `Transmitted` is raised on write and is approximate.
 
-- `Send` accepts and ignores `to` and `from` (the AX.25 frame carries its own addresses), ignores `reportWanted`, and moves an expedited datagram ahead of ordinary ones only in its own queue.
+- `Send` accepts and ignores `to` and `from` (the AX.25 frame carries its own addresses), ignores `reportWanted`, and may move an expedited datagram ahead of ordinary ones in its own queue.
 - `Cancel` returns 0.
 - `SetIdentity` checks and keeps the callsign; the TNC identifies or does not.
 - `LinkState` is raised once with `LinkKnowledge.Configured` for an address the first time the host sends to it; `Snapshot` gives the same answer. `RecommendedRateBitsPerSecond` is null: a plain modem recommends nothing.
@@ -59,4 +69,5 @@ A KISS shim reports `PlainModem`, with `ExactTransmitted` true only when the TNC
 - Morse identification, the identification note and notices: the host's policy, not the modem.
 - `LinkTuner`, `LinkView`, `Tuning` and the `ReplyWait` arithmetic: one modem's arithmetic. The generic reply wait figures are on the events.
 - Sample counts and sample rates: sound card terms; `NowSeconds` is the modem's clock.
+- A KISS TNC's channel access parameters (persistence, slot time, TX delay, TX tail, full duplex): the shim's own members, not the interface's.
 - A wire format: this package is the in-process C# interface. A socket encoding is not defined here.
