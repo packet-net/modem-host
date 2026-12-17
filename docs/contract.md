@@ -7,7 +7,7 @@
 - `NowSeconds` is the modem's clock, in seconds. Every time in an event is on it.
 - A modem accepts `SetIdentity`, `Send`, `Cancel` and `Snapshot` from any thread, outside its own event handlers, and serialises them itself.
 - A modem may raise events on its own thread, with its own lock held.
-- A handler returns promptly, must not block on another thread that calls the modem, and copies any memory it keeps: `ReceivedEvent.Datagram` is valid only during the call. It calls nothing on the modem except `NowSeconds`.
+- A handler returns promptly, must not block on another thread that calls the modem, and copies any memory it keeps: `ReceivedEvent.Datagram` is valid only during the call. It calls nothing on the modem except `NowSeconds`, and `IsClosed` on a modem that has it.
 - `NowSeconds` must be safe to call from inside a handler while the modem's lock is held, and raises nothing.
 - Handlers of one event run in subscription order. The host subscribes before it sends.
 - A modem may raise events before a host call returns.
@@ -47,7 +47,7 @@
 - On closing, every datagram still waiting ends in `DroppedEvent` with `DropReason.LinkClosed`, then `Closed` is raised once, on the modem's thread. Nothing follows it: no event of any kind, and `Closed` is not raised again.
 - `IsClosed` is already true when `Closed` is raised, so a handler may read it.
 - A modem with nothing waiting still raises `Closed`. This is what tells a host that its link has gone when nothing is queued.
-- The handler follows the rules under Threads: it returns promptly and calls nothing on the modem except `NowSeconds`.
+- The handler follows the rules under Threads: it returns promptly and calls nothing on the modem except `NowSeconds` and `IsClosed`.
 
 ## A KISS TNC behind the interface
 
