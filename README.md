@@ -10,4 +10,6 @@ A modem whose link to its hardware can go away may also implement `IModemLifetim
 
 The contract a modem keeps, the threading rules and what a host may rely on when a capability is false are in [docs/contract.md](docs/contract.md).
 
+The draft wire protocol for carrying this contract between a host and a modem, MHI (Modem Host Interface), is in [docs/wire-format.md](docs/wire-format.md): the standard-track architecture, the version 2 baseline encoding and the open questions before a standard can freeze. Device profiles (framing, mode identifiers, metadata and configuration keys) live with their implementations, not in the core protocol.
+
 Pre-release: the API is still settling (see [docs/versioning.md](docs/versioning.md)).
