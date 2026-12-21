@@ -1,19 +1,20 @@
-# MHI wire protocol: standard-track draft and version 2 baseline
+# MHI wire protocol: standard-track draft
 
 Status: **standard-track draft, not yet a published standard.** MHI (the
 Modem Host Interface) is the concept: a global replacement for KISS that
 carries the `Packet.ModemHost` contract. Part I records the required
 standard-track architecture and mandatory semantics. Part II specifies
-the version 2 draft wire encoding implemented by the NinoTNC reference
+the current draft wire encoding implemented by the NinoTNC reference
 profile (fixed and adaptive firmware images and the Python host tools in
 `M0LTE/ninotnc-mhi`) and adopted by other implementations; device and
 profile values live in each device profile, not in this core document.
-Version 2 implements the layer separation, mandatory lifetime handling,
+The prototype implements the layer separation, mandatory lifetime handling,
 contract-only capability bits, separate protocol feature negotiation and
 payload/protocol-byte boundary, but final framing, flow control, error
 responses, registries and authentication remain open standard-track
-items. The v2 encoding is experimental and may change during prototyping,
+items. The wire encoding is experimental and may change during prototyping,
 including changes that require updating hosts and firmware together.
+Keep the wire version field at `1` during this prototyping period.
 
 All multi-byte integers are little-endian. "Request" means host to modem;
 response and event mean modem to host.
@@ -95,9 +96,9 @@ response and event mean modem to host.
   interfaces with Packet.ModemHost maintainers. Until then the protocol
   stays experimental.
 
-### 3. Open decisions before the first standard version freeze
+### 3. Open decisions before standardization
 
-- Framing and error detection: v2 uses COBS + CRC-16/X.25; compare with
+- Framing and error detection: the prototype uses COBS + CRC-16/X.25; compare with
   CRC-32 and alternative framing using measured false-accept probability
   and overhead.
 - Size negotiation, queue limits and whether windowed/credit flow
@@ -105,7 +106,7 @@ response and event mean modem to host.
   Decide how to distinguish destination-table exhaustion from
   temporary transmit queue pressure.
 - Normative `ERROR` responses for malformed, unsupported, busy and
-  unauthorized requests (v2 never emits `ERROR`).
+  unauthorized requests (the firmware currently emits no `ERROR`).
 - Exact wire exchange for host-initiated reset, transport loss and lease
   expiry, and host-adapter obligations for synthesising `LinkClosed`
   outcomes. Prevent delayed frames from a previous session matching a
@@ -115,14 +116,13 @@ response and event mean modem to host.
   metadata/config permission model and authentication mechanism for
   non-local transports.
 
-## Part II: version 2 draft baseline (implemented)
+## Part II: current prototype encoding
 
-Version 2 is the serial protocol currently implemented by the NinoTNC
-reference profile and Python tools. It implements separate contract
-capability and protocol feature masks, negotiated metadata/config/profile
+The NinoTNC reference firmware and Python tools implement this serial
+encoding with separate contract capability and protocol feature masks, negotiated metadata/config/profile
 extensions, opaque payload/protocol-byte transport (the NinoTNC stock-mode
 profile adds a wrapper for non-zero protocols), and host-adapter lifetime
-reconciliation. Known limitations of the v2 baseline (fixed frame/datagram
+reconciliation. Known limitations of the current prototypes (fixed frame/datagram
 limits, COBS+CRC-16 framing, stop-and-wait reliability, no `ERROR`
 emission, volatile config and no auth) and profile-specific details
 (bootloader escape, mode numbering, metadata/config keys) are recorded in
@@ -130,7 +130,7 @@ the profile document of each implementation; see
 <https://github.com/M0LTE/ninotnc-mhi/blob/main/docs/ninotnc-profile.md>
 for the NinoTNC reference profile.
 
-### 4. Serial framing and bootloader escape (v2)
+### 4. Serial framing and bootloader escape
 
 - A native frame is `0x00`, COBS-encoded payload, `0x00`. COBS output
   contains no zero bytes. Receivers tolerate repeated `0x00` delimiters
@@ -150,11 +150,11 @@ for the NinoTNC reference profile.
   outside a native frame and jumps to the stock bootloader. Such escapes
   are not part of the core protocol; see the device profile.
 
-### 5. Message header (v2)
+### 5. Message header
 
 | Offset | Size | Field |
 |---|---|---|
-| 0 | 1 | `version` = 2 |
+| 0 | 1 | `version` = 1 |
 | 1 | 1 | `type` |
 | 2 | 2 | `seq` (sender reliable sequence; 0 unsequenced) |
 | 4 | 2 | `ack` (acknowledged sequence in `MSG_ACK`; 0 otherwise) |
@@ -163,11 +163,11 @@ for the NinoTNC reference profile.
 | 9 | `len` | payload |
 | 9 + `len` | 2 | CRC-16/X.25 over bytes 0..8+`len` |
 
-Other versions are discarded; v2 negotiates only version 2 in `HELLO`.
+The prototype accepts frames with `version = 1`. The range in `HELLO` must include that value.
 
-### 6. Session, reliability and flow control (v2)
+### 6. Session, reliability and flow control
 
-- `HELLO`/`HELLO_ACK` (version 2) start a session and negotiate contract
+- `HELLO`/`HELLO_ACK` start a session and negotiate contract
   capabilities separately from protocol feature bits. A valid `HELLO` at
   any time starts a new session: both sequence directions reset to 1,
   queues/address table are dropped, RX slots/event ring/occupancy clear,
@@ -213,9 +213,9 @@ Other versions are discarded; v2 negotiates only version 2 in `HELLO`.
 - Malformed frames failing COBS/CRC/length/version are discarded. A
   reliable request with well-formed header but malformed payload is
   ACKed and either returns `Invalid`/`Unsupported` where defined or is
-  silently dropped; no `ERROR` response is emitted in v2.
+  silently dropped; the reference firmware emits no `ERROR` response.
 
-### 7. Message types and payloads (v2)
+### 7. Message types and payloads
 
 Unsequenced (`seq = 0`): `HELLO` 0x01, `HELLO_ACK` 0x02, `ACK` 0x03,
 `PING` 0x04, `PONG` 0x05, `ERROR` 0x06. All other defined types are
@@ -224,23 +224,23 @@ reliable.
 #### 0x01 HELLO (host)
 
 ```
-u8  proto_min = 2
-u8  proto_max = 2
+u8  proto_min = 1
+u8  proto_max = 1
 u16 host_max_frame        (>= 600)
 u32 host_features         (feature bits the host supports)
 u8  client_name_len       (0..31)
 u8  client_name[...]
 ```
 
-Length must equal `9 + client_name_len`; `proto_min <= 2` and
-`proto_max >= 2`. Protocol features returned by the modem are
+Length must equal `9 + client_name_len`; `proto_min <= 1` and
+`proto_max >= 1`. Protocol features returned by the modem are
 `host_features & supported_features`. Invalid `HELLO` is ignored with no
 session change but refreshes the lease as a valid-CRC frame.
 
 #### 0x02 HELLO_ACK (modem)
 
 ```
-u8  selected_version = 2
+u8  selected_version = 1
 u16 modem_max_frame
 u16 max_datagram
 u32 clock_hz
@@ -278,8 +278,8 @@ Contract capability assignments:
 | 11 | SenderAddress |
 | 12 | Quality |
 
-A v2 peer keeps ReceivingBracket, PathReport and BurstNotDecoded clear
-because v2 defines no events for them. Queue priority alone does not
+Peers keep ReceivingBracket, PathReport and BurstNotDecoded clear
+while this encoding defines no events for them. Queue priority alone does not
 qualify for ExpeditedFirstSlot. Lifetime, metadata and config are
 handled separately from contract capability bits. See the device
 profile for image-specific masks and corresponding behavior.
@@ -302,7 +302,7 @@ the firmware.
 ACK: `seq = 0`, `ack = acknowledged sequence`, empty payload.
 PING payload: `u32 token`. PONG: `u32 token`, `u64 modem_tick` (Timer3
 clock at response), sent only during an active session for 4-byte PING.
-ERROR (optional, host parser accepts, v2 firmware never emits):
+ERROR (optional, host parser accepts, the reference firmware does not emit):
 `u16 code`, `u8 text_len`, `text[...]`; codes 1 bad version, 2 bad
 request, 3 unsupported.
 
@@ -323,7 +323,7 @@ the key-only encoding for key `0x12345678` is `fe 78 56 34 12`,
 full bytes `41 42` are encoded as `02 41 42`, and Everyone is `ff`.
 Station matching by key is distinct from `LinkAddress` value equality.
 
-### 9. Metadata request/response (v2 extension)
+### 9. Metadata request/response
 
 `META_GET` (0x10 reliable request): `u16 count`, then `count` key IDs
 (`u16`); length `2 + 2*count`; count 0 requests all supported keys.
@@ -333,9 +333,9 @@ Types: `1 u8, 2 u16, 3 u32, 4 u64, 5 i32, 6 ASCII/UTF-8 string, 7 bytes`.
 Encoded payload capped at 560 bytes; items appended until full. Concrete
 profile keys and per-image counts live in the device profile; this
 extension is negotiated by protocol feature bit 0. Keys are still
-profile/v2 direct IDs pending a finalized standard registry.
+profile-specific IDs pending a finalized standard registry.
 
-### 10. Requests and responses (v2)
+### 10. Requests and responses
 
 **0x20 SET_IDENTITY / 0x21 IDENTITY_RESPONSE:** request `u8 len` (1..16)
 plus ASCII `A-Z 0-9 / -`; response `u16 corr_seq`, `u8 result` (0
@@ -420,7 +420,7 @@ Plain profile: located=1, has_format=1, has_rate=1,
 has_recommended_rate=0, gone=0, has_reply_waits=0, has_path_state=0,
 knowledge=3 Configured, age_ms=0, datagram_room=burst_room.
 
-### 12. Events (v2)
+### 12. Events
 
 All are reliable modem-to-host messages with their own sequence.
 
@@ -433,7 +433,7 @@ millisecond values (typical, upper). Whether this form is interoperable
 and how it would be advertised remain open.
 
 **0x81 DROPPED:** `u32 tag`, `u8 reason` (0 Cancelled, 1 Expired,
-2 NoLongerFits, 3 LinkClosed). v2 emits 0, 2 (HDLC/IL2P/preamble packing
+2 NoLongerFits, 3 LinkClosed). The reference firmware emits 0, 2 (HDLC/IL2P/preamble packing
 failure at kickoff) and 3; reason 1 is defined but not emitted.
 
 **0x82 RECEIVED:**
@@ -492,7 +492,7 @@ any active burst outcome), and no reliable event follows in that
 session. PING can still receive PONG while close drains. A receiver
 re-acknowledges a duplicate CLOSED without raising Closed again.
 
-### 13. Queue, congestion and reset behaviour (v2)
+### 13. Queue, congestion and reset behaviour
 
 Four queued datagram slots are shared by all destinations plus active
 burst; bounded by count. Accepted datagrams end in exactly one
@@ -521,7 +521,7 @@ further new addresses get QueueFull. `CLOSE` lets an active burst finish
 and emit `TRANSMITTED` before `CLOSED`. `TRANSMITTED` is raised at the
 last audio sample before PTT tail ends.
 
-### 14. v2 implementation status and conformance
+### 14. Implementation status and conformance
 
 - The [NinoTNC device profile](https://github.com/M0LTE/ninotnc-mhi/blob/main/docs/ninotnc-profile.md)
   records the fixed-mode and adaptive OFDM image families, per-image
@@ -536,9 +536,9 @@ Complete frames in hexadecimal, including both delimiters:
 
 | Message | Parameters | Frame |
 |---|---|---|
-| PING | Token `0x12345678` | `00 03 02 04 01 01 01 01 02 04 07 78 56 34 12 9d d9 00` |
-| ACK | Acknowledges `65535` | `00 03 02 03 01 03 ff ff 01 01 03 45 90 00` |
-| CLOSE | Reliable sequence `1` | `00 04 02 2a 01 01 01 01 01 01 03 eb 25 00` |
+| PING | Token `0x12345678` | `00 03 01 04 01 01 01 01 02 04 07 78 56 34 12 6a d7 00` |
+| ACK | Acknowledges `65535` | `00 03 01 03 01 03 ff ff 01 01 03 42 46 00` |
+| CLOSE | Reliable sequence `1` | `00 04 01 2a 01 01 01 01 01 01 03 ec f3 00` |
 
 A reliable sender advances from `65535` to `1`. Retransmitting the
 same CLOSE or receiving a retransmitted CLOSED keeps the same
