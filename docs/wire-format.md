@@ -527,6 +527,23 @@ last audio sample before PTT tail ends.
   records the 256GP direct-cable OFDM run, duplicate tags, lease reconnect,
   and full-size mode-0 datagrams, with separate hardware coverage for
   each target.
+### 15. Starter conformance vectors
+
+Complete frames in hexadecimal, including both delimiters:
+
+| Message | Parameters | Frame |
+|---|---|---|
+| PING | Token `0x12345678` | `00 03 02 04 01 01 01 01 02 04 07 78 56 34 12 9d d9 00` |
+| ACK | Acknowledges `65535` | `00 03 02 03 01 03 ff ff 01 01 03 45 90 00` |
+| CLOSE | Reliable sequence `1` | `00 04 02 2a 01 01 01 01 01 01 03 eb 25 00` |
+
+A reliable sender advances from `65535` to `1`. Retransmitting the
+same CLOSE or receiving a retransmitted CLOSED keeps the same
+sequence. The receiver sends the corresponding ACK on each receipt
+and processes the operation or event once. A complete
+`M0LTE-1` address is `07 4d 30 4c 54 45 2d 31` and the matching MHI
+key-only address is `fe 10 71 ec 6e`.
+
 - Before freezing the protocol, share byte-exact vectors across hosts
   and firmware. Cover invalid input, request ACK versus admission,
   repeated tags, sequence wrap, reconnect, close retries, silent peer

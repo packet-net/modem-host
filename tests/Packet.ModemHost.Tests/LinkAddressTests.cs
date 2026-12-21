@@ -47,6 +47,16 @@ public class LinkAddressTests
     }
 
     [Fact]
+    public void KeyOf_Handles_Large_Input_Without_Stack_Storage_Proportional_To_Length()
+    {
+        byte[] bytes = new byte[1024 * 1024];
+        bytes[0] = 0xA5;
+        bytes[^1] = 0x7E;
+        LinkAddress.KeyOf(bytes).Should().Be(Slow(bytes));
+        LinkAddress.KeyOf([]).Should().Be(0xFFFFFFFFu);
+    }
+
+    [Fact]
     public void An_Address_Is_One_To_Thirty_Two_Opaque_Bytes_Compared_By_Value()
     {
         byte[] source = [1, 2, 3];
