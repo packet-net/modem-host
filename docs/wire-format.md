@@ -12,7 +12,8 @@ Version 2 implements the layer separation, mandatory lifetime handling,
 contract-only capability bits, separate protocol feature negotiation and
 payload/protocol-byte boundary, but final framing, flow control, error
 responses, registries and authentication remain open standard-track
-items.
+items. The v2 encoding is experimental and may change during prototyping,
+including changes that require updating hosts and firmware together.
 
 All multi-byte integers are little-endian. "Request" means host to modem;
 response and event mean modem to host.
@@ -101,13 +102,15 @@ response and event mean modem to host.
   and overhead.
 - Size negotiation, queue limits and whether windowed/credit flow
   control becomes part of the baseline or an optional extension.
+  Decide how to distinguish destination-table exhaustion from
+  temporary transmit queue pressure.
 - Normative `ERROR` responses for malformed, unsupported, busy and
   unauthorized requests (v2 never emits `ERROR`).
 - Exact wire exchange for host-initiated reset, transport loss and lease
   expiry, and host-adapter obligations for synthesising `LinkClosed`
-  outcomes. A successor must prevent delayed frames from a previous
-  session matching a reused sequence number. Consider an explicit session
-  identifier and define idempotent handshake retries.
+  outcomes. Prevent delayed frames from a previous session matching a
+  reused sequence number. Consider an explicit session identifier and
+  define idempotent handshake retries.
 - Extension encoding, feature/extension registry allocation,
   metadata/config permission model and authentication mechanism for
   non-local transports.
