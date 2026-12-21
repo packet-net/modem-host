@@ -5,7 +5,7 @@ Modem Host Interface) is the concept: a global replacement for KISS that
 carries the `Packet.ModemHost` contract. Part I records the required
 standard-track architecture and mandatory semantics. Part II specifies
 the version 2 draft wire encoding implemented by the NinoTNC reference
-profile (firmware v0.4.0 and the Python host tools in
+profile (fixed and adaptive firmware images and the Python host tools in
 `M0LTE/ninotnc-mhi`) and adopted by other implementations; device and
 profile values live in each device profile, not in this core document.
 Version 2 implements the layer separation, mandatory lifetime handling,
@@ -105,7 +105,9 @@ response and event mean modem to host.
   unauthorized requests (v2 never emits `ERROR`).
 - Exact wire exchange for host-initiated reset, transport loss and lease
   expiry, and host-adapter obligations for synthesising `LinkClosed`
-  outcomes.
+  outcomes. A successor must prevent delayed frames from a previous
+  session matching a reused sequence number. Consider an explicit session
+  identifier and define idempotent handshake retries.
 - Extension encoding, feature/extension registry allocation,
   metadata/config permission model and authentication mechanism for
   non-local transports.
@@ -177,9 +179,13 @@ Other versions are discarded; v2 negotiates only version 2 in `HELLO`.
   sequences starting at 1, wrapping 65535 to 1, skipping 0. Receivers
   keep `expected_seq` and `last_acked_seq`: expected is accepted,
   delivered/answered, advanced and ACKed; duplicate of last_acked is
-  re-ACKed without delivery; any other sequence is ignored.
+  re-ACKed without delivery; any other sequence is ignored. The NinoTNC
+  sends the transport ACK before processing the request. An ACK confirms
+  receipt of the sequence. A response such as SEND_RESPONSE reports the
+  operation's result.
 - Sender retains the last reliable frame until matching `MSG_ACK`; retry
-  identical frame after 400 ms; only one reliable frame in flight.
+  the identical frame after the acknowledgement timeout advertised by
+  the modem (400 ms on NinoTNC); only one reliable frame in flight.
   `MSG_ACK` is not acknowledged.
 - Modem sends at most one reliable message at a time; responses/events
   queue in a 4096-byte FIFO ring. It reserves 66 bytes for each accepted
@@ -187,9 +193,14 @@ Other versions are discarded; v2 negotiates only version 2 in `HELLO`.
   free ring space is under 600 bytes above the reserve or TX ACK room is
   missing. Non-outcome events use the reserve check.
 - Heartbeat: host sends `PING` when idle at least every 1000 ms; modem
-  replies `PONG`; any valid host frame refreshes a 5000 ms lease. Lease
-  expiry drops queued work and aborts transmission without events,
-  clears the session and ignores traffic until new `HELLO`.
+  replies `PONG`. NinoTNC refreshes its 5000 ms lease for HELLO,
+  four-byte PING, ACK and traffic on the active reliable request path.
+  It checks expiry before processing input and starting another burst.
+  Expiry clears queued work and aborts transmission without sending
+  events. A new HELLO is required. Host adapters also need a bounded
+  deadline for missing modem traffic, including when local writes
+  continue to succeed. Heartbeats may run during a pending reliable
+  request.
 - `CLOSE`: reliable request, empty payload. After transport ACK, queued
   datagrams drop with `DROPPED(LinkClosed)`, an active burst finishes
   and emits `TRANSMITTED`, then `CLOSED` is queued; when `CLOSED` is
@@ -227,39 +238,48 @@ session change but refreshes the lease as a valid-CRC frame.
 
 ```
 u8  selected_version = 2
-u16 modem_max_frame = 640
-u16 max_datagram = 512
-u32 clock_hz = 57604
+u16 modem_max_frame
+u16 max_datagram
+u32 clock_hz
 u32 capabilities
 u32 protocol_features
-u16 lease_ms = 5000
-u32 ack_timeout_ms = 400
+u16 lease_ms
+u32 ack_timeout_ms
 u8  modem_name_len
 u8  modem_name[...]
 u8  fw_version_len
 u8  fw_version[...]
 ```
 
-Contract capabilities (`ModemCapabilities` only):
+The advertised frame limit applies to requests to the modem and
+`max_datagram` is its upper bound. Adaptive profiles can have smaller
+limits for specific destinations or paths. NinoTNC checks the host's
+600-byte minimum offer, advertises its own 640-byte limit, and does not
+retain the offered receive size as a negotiated transmit limit.
 
-| Bit | Name | v2 value |
-|---:|---|---|
-| 0 | Adaptive | 0 |
-| 1 | ExactTransmitted | 1 |
-| 2 | Cancel | 1 |
-| 3 | ChannelBusy | 1 |
-| 4 | ReceivingBracket | 0 |
-| 5 | ReplyWait | 0 |
-| 6 | PathReport | 0 |
-| 7 | BurstNotDecoded | 0 |
-| 8 | Congestion | 1 |
-| 9 | Occupancy | 1 |
-| 10 | ExpeditedFirstSlot | 1 |
-| 11 | SenderAddress | 0 |
-| 12 | Quality | 0 |
+Contract capability assignments:
 
-Current capability mask is `0x0000070e` for all images (lifetime,
-metadata and config are not capability bits).
+| Bit | Name |
+|---:|---|
+| 0 | Adaptive |
+| 1 | ExactTransmitted |
+| 2 | Cancel |
+| 3 | ChannelBusy |
+| 4 | ReceivingBracket |
+| 5 | ReplyWait |
+| 6 | PathReport |
+| 7 | BurstNotDecoded |
+| 8 | Congestion |
+| 9 | Occupancy |
+| 10 | ExpeditedFirstSlot |
+| 11 | SenderAddress |
+| 12 | Quality |
+
+A v2 peer keeps ReceivingBracket, PathReport and BurstNotDecoded clear
+because v2 defines no events for them. Queue priority alone does not
+qualify for ExpeditedFirstSlot. Lifetime, metadata and config are
+handled separately from contract capability bits. See the device
+profile for image-specific masks and corresponding behavior.
 
 Protocol feature bits (`protocol_features`, separate word; the NinoTNC
 reference profile supports `0x07`):
@@ -294,7 +314,11 @@ Empty addresses are invalid in `SEND`; `from` must be non-empty and not
 compared by contract CRC-32 key (polynomial 0x04C11DB7, init 0xffffffff,
 MSB-first per byte, no reflection/final invert). Key-only and full forms
 of one key share address table entry and queue; events carry the form
-stored when first accepted.
+stored when first accepted. The numeric key is little-endian on this
+wire, independently of the mode's on-air representation. For example,
+the key-only encoding for key `0x12345678` is `fe 78 56 34 12`,
+full bytes `41 42` are encoded as `02 41 42`, and Everyone is `ff`.
+Station matching by key is distinct from `LinkAddress` value equality.
 
 ### 9. Metadata request/response (v2 extension)
 
@@ -327,8 +351,8 @@ u8  datagram[datagram_len]
 ```
 
 Response: `u16 corr_seq`, `u8 result` (0 Accepted, 1 TooLarge, 2
-QueueFull, 3 NoIdentity). Checks in order: identity set, length 1..512,
-queue/address room. Refused send queues nothing and raises no
+QueueFull, 3 NoIdentity). Checks in order: identity set, nonzero length up to the advertised
+maximum and current destination room, then queue/address room. Refused send queues nothing and raises no
 `TRANSMITTED`/`DROPPED`; QueueFull may raise `CONGESTION(writable=0)` for
 a known address or `Everyone`; TooLarge/NoIdentity/unknown-address
 refusals raise no event. Malformed SEND payloads are dropped after ACK.
@@ -400,7 +424,10 @@ All are reliable modem-to-host messages with their own sequence.
 **0x80 TRANSMITTED:** `u32 tag`, address `to`, `u32 burst`, `u16 format`
 (0xffff none), `u32 rate_bps` (0 none), `u64 time_ticks` (clock at last
 audio sample), `u64 airtime_ticks` (audio start to end, excluding key-up
-lead and PTT tail). Reply-wait fields absent (`ReplyWait` false).
+lead and PTT tail). The NinoTNC emits no reply-wait fields and leaves ReplyWait clear.
+Existing Python and C# readers also recognize a trailing pair of u32
+millisecond values (typical, upper). Whether this form is interoperable
+and how it would be advertised remain open.
 
 **0x81 DROPPED:** `u32 tag`, `u8 reason` (0 Cancelled, 1 Expired,
 2 NoLongerFits, 3 LinkClosed). v2 emits 0, 2 (HDLC/IL2P/preamble packing
@@ -426,7 +453,10 @@ payloads, the host's protocol value for wrapped non-zero payloads);
 datagram is the opaque payload bytes without the profile wrapper.
 
 **0x83 LINK_STATE:** one link state entry; raised once when a
-non-`Everyone` destination is first accepted.
+non-`Everyone` destination is first accepted by a plain modem. Adaptive
+modems also publish changes in the measured or learned path. OFDM
+RECEIVED events carry a key-only From and may carry a key-only For and
+a quality figure, as advertised by the device profile.
 
 **0x84 CHANNEL_BUSY:** `u8 busy` (0/1) on busy state changes: own keyed
 transmission or receiver DCD. The transmitter is keyed for key-up, audio
@@ -436,7 +466,11 @@ tail and a fixed 100 ms own-busy tail after `TRANSMITTED`.
 **0x85 CONGESTION:** address, `u8 writable` (0/1). Accepting the fourth
 queued datagram raises writable=0 for its destination; a refused send
 while full marks a known destination (or Everyone); when a slot frees,
-writable=1 is raised for each marked destination.
+writable=1 is queued for each marked destination. NinoTNC keeps each
+mark until it can queue the writable notification. QueueFull can also
+mean the session's destination table is exhausted. A new destination
+in that case receives no writable notification, even as the queue
+drains.
 
 **0x86 OCCUPANCY:**
 
@@ -451,7 +485,9 @@ tail; `unreadable` counts receiver busy/unreadable time as defined by the
 mode profile; `others_read` is 0 (no decoded-burst sharing).
 
 **0x87 CLOSED:** empty payload, raised once after LinkClosed drops (and
-any active burst outcome), nothing follows in session.
+any active burst outcome), and no reliable event follows in that
+session. PING can still receive PONG while close drains. A receiver
+re-acknowledges a duplicate CLOSED without raising Closed again.
 
 ### 13. Queue, congestion and reset behaviour (v2)
 
@@ -463,8 +499,20 @@ expiry are clean modem reconnects and the host adapter emits
 `DROPPED(LinkClosed)` for outstanding accepted work and `CLOSED` before
 starting the new session, on disconnect or when entering the NinoTNC
 bootloader. The Python host library implements this reconciliation; the
-exact wire reset exchange remains a standard-track item (Part I). `CANCEL`
-emits `DROPPED(Cancelled)` in queue order; expedited precedes ordinary.
+exact wire reset exchange remains a standard-track item (Part I).
+Tags may repeat. Correlate admission by SEND request sequence and
+account for one outcome per accepted send. An adapter mapping wider
+host tags needs a reversible mapping for live work and must preserve
+same-tag cancellation. A timed-out SEND can have been admitted even
+when its response is unknown. A synthesized LinkClosed indicates
+that the adapter lost the ability to confirm the outcome, including
+when transmission may already have taken place.
+
+CANCEL and graceful CLOSE remove waiting work in arrival order.
+Expedited priority applies to selection for transmission. The event
+ring reserves terminal outcomes. Some other events can be delayed
+or omitted before queueing, including received datagrams under pressure.
+Reliable delivery begins once an event is enqueued.
 Up to 8 non-`Everyone` destinations are remembered in first-sent order;
 further new addresses get QueueFull. `CLOSE` lets an active burst finish
 and emit `TRANSMITTED` before `CLOSED`. `TRANSMITTED` is raised at the
@@ -472,12 +520,16 @@ last audio sample before PTT tail ends.
 
 ### 14. v2 implementation status and conformance
 
-- The NinoTNC reference implementation (firmware v0.4.0 mule and mode
-  5/9) implements this v2 encoding; its Python host tools implement v2
-  plus host-adapter lifetime reconciliation. Its device/profile values
-  (firmware names/versions, metadata keys, config keys/defaults, mode
-  numbers, AX.25-shaped payload profiles, bootloader escape, timing
-  formulas) are in the NinoTNC repository `docs/ninotnc-profile.md`.
-- v2 is a standard-track draft, not yet a published standard: final
-  framing/error detection, size/flow control, `ERROR` semantics,
-  extension registries and authentication remain open Part I decisions.
+- The [NinoTNC device profile](https://github.com/M0LTE/ninotnc-mhi/blob/main/docs/ninotnc-profile.md)
+  records the fixed-mode and adaptive OFDM image families, per-image
+  limits, mode framing, configuration, and the Python host behavior.
+  Its [validation log](https://github.com/M0LTE/ninotnc-mhi/blob/main/docs/validation.md#pr-2-to-5-integration-hardware-validation-2026-12-21)
+  records the 256GP direct-cable OFDM run, duplicate tags, lease reconnect,
+  and full-size mode-0 datagrams, with separate hardware coverage for
+  each target.
+- Before freezing the protocol, share byte-exact vectors across hosts
+  and firmware. Cover invalid input, request ACK versus admission,
+  repeated tags, sequence wrap, reconnect, close retries, silent peer
+  loss, queue pressure and both fixed and adaptive receive fields.
+- Final framing and error detection, size and flow control, ERROR
+  semantics, extension registries and authentication remain open.

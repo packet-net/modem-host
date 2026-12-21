@@ -7,7 +7,7 @@ namespace Packet.ModemHost;
 /// <remarks>
 /// A modem accepts <see cref="SetIdentity"/>, <see cref="Send"/>, <see cref="Cancel(HostTag)"/>, <see cref="Cancel(LinkAddress)"/> and <see cref="Snapshot"/> from any thread, outside its own event handlers, and serialises them itself.
 /// <see cref="NowSeconds"/> may also be read from inside a handler. A modem may raise an event on its own thread with its own lock held. A handler returns promptly, copies any memory it keeps,
-/// and calls nothing on the modem except <see cref="NowSeconds"/>. Handlers of one event run in subscription order.
+/// and calls nothing on the modem except <see cref="NowSeconds"/> and <see cref="IModemLifetime.IsClosed"/> when available. Handlers of one event run in subscription order.
 /// Every datagram that <see cref="Send"/> accepts ends in exactly one <see cref="Transmitted"/> or one <see cref="Dropped"/> event.
 /// </remarks>
 public interface IPacketModem

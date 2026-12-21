@@ -9,7 +9,7 @@ version lives in [`Directory.Build.props`](../Directory.Build.props) (`<Version>
 member. That surface is captured, byte-for-byte, in
 [`tests/Packet.ModemHost.Tests/PublicApi.approved.txt`](../tests/Packet.ModemHost.Tests/PublicApi.approved.txt)
 and enforced by `PublicApiTests` (via [PublicApiGenerator](https://github.com/PublicApiGenerator/PublicApiGenerator)).
-CI runs this test on every push to `main`, so **the public API cannot change
+CI runs this test on pull requests targeting and pushes to `main`, so **the public API cannot change
 without the change being made explicit in the diff**: the approval snapshot moves in the
 same commit, and this document says which version part must move with it.
 

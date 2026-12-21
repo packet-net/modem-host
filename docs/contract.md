@@ -16,7 +16,7 @@
 
 - A datagram refused by `Send` (any result other than `SendResult.Accepted`) is not queued and gets no `Transmitted` or `Dropped` event.
 - Addresses with the same `Key` are one station to every modem: a key-only address reaches the station first sent to by its full address, and events about it carry the first address the host gave.
-- Every datagram `Send` accepts ends in exactly one `TransmittedEvent` or one `DroppedEvent`, never both and never twice. Both carry the datagram's `HostTag`; `Transmitted` carries its `Address` too. When the modem closes, because its link went or the host closed or disposed it, every datagram still waiting ends in `DroppedEvent` with `DropReason.LinkClosed`; after that the modem raises nothing more.
+- Every datagram `Send` accepts ends in exactly one `TransmittedEvent` or one `DroppedEvent`, never both and never twice. Both carry the datagram's `HostTag`; `Transmitted` carries its `Address` too. When the modem closes, because its link went or the host closed or disposed it, every datagram still waiting ends in `DroppedEvent` with `DropReason.LinkClosed`; an active burst may finish during graceful close. If the transport is lost before its outcome reaches the adapter, the adapter reports LinkClosed for the unresolved send. Every terminal outcome precedes Closed on modems that implement lifetime notifications.
 - A datagram already in a burst cannot be recalled. `Cancel` reaches only datagrams still queued and raises `Dropped` with `DropReason.Cancelled` for each one it removes.
 
 ## Capabilities
@@ -70,4 +70,4 @@ A KISS shim reports `PlainModem`, with `ExactTransmitted` true only when the TNC
 - `LinkTuner`, `LinkView`, `Tuning` and the `ReplyWait` arithmetic: one modem's arithmetic. The generic reply wait figures are on the events.
 - Sample counts and sample rates: sound card terms; `NowSeconds` is the modem's clock.
 - A KISS TNC's channel access parameters (persistence, slot time, TX delay, TX tail, full duplex): the shim's own members, not the interface's.
-- A wire format: this package is the in-process C# interface. A socket encoding is not defined here.
+- A wire format: this package is the in-process C# interface. The separate [MHI wire draft](wire-format.md) specifies the byte-stream encoding.

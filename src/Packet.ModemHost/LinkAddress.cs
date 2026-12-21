@@ -74,7 +74,7 @@ public readonly struct LinkAddress : IEquatable<LinkAddress>
 
     /// <summary>
     /// A defined hash of the address that a modem may send in its place: a CRC-32 (polynomial 0x04C11DB7, started at all ones, most significant bit first, nothing reflected or inverted) run over the address's bytes,
-    /// each byte most significant bit first, sent most significant byte first. OFDM-FM sends addresses this way. A host compares it with the key of a <see cref="ReceivedEvent"/>'s For address to tell whether a datagram was meant for one of its addresses.
+    /// each byte most significant bit first. OFDM-FM sends the key most significant byte first. A host compares it with the key of a <see cref="ReceivedEvent"/>'s For address to tell whether a datagram was meant for one of its addresses.
     /// </summary>
     /// <exception cref="InvalidOperationException">The address is <see cref="Everyone"/> or empty: they have no key.</exception>
     public uint Key
@@ -93,16 +93,18 @@ public readonly struct LinkAddress : IEquatable<LinkAddress>
     /// <summary>The key of an address made of these bytes (see <see cref="Key"/>), without making the address. Allocates nothing.</summary>
     public static uint KeyOf(ReadOnlySpan<byte> bytes)
     {
-        Span<byte> bits = stackalloc byte[bytes.Length * 8];
-        for (int i = 0; i < bytes.Length; i++)
+        uint register = 0xFFFFFFFFu;
+        foreach (byte value in bytes)
         {
-            for (int j = 0; j < 8; j++)
+            register ^= (uint)value << 24;
+            for (int bit = 0; bit < 8; bit++)
             {
-                bits[(i * 8) + j] = (byte)((bytes[i] >> (7 - j)) & 1);
+                uint polynomial = (register & 0x80000000u) == 0 ? 0 : 0x04C11DB7u;
+                register = (register << 1) ^ polynomial;
             }
         }
 
-        return BitCrc.Crc32(bits);
+        return register;
     }
 
     /// <inheritdoc />
@@ -137,30 +139,4 @@ public readonly struct LinkAddress : IEquatable<LinkAddress>
 
     /// <summary>Not equal when the bytes differ.</summary>
     public static bool operator !=(LinkAddress left, LinkAddress right) => !left.Equals(right);
-}
-
-/// <summary>
-/// CRC-32 over bits held one to a byte (0 or 1), most significant bit first, nothing reflected and nothing inverted at the end:
-/// polynomial 0x04C11DB7, started at all ones.
-/// </summary>
-internal static class BitCrc
-{
-    /// <summary>The CRC-32 of the bits, as a number whose top bit is the first check bit sent.</summary>
-    public static uint Crc32(ReadOnlySpan<byte> bits) => Run(bits, 0x04C11DB7u, 0xFFFFFFFFu);
-
-    private static uint Run(ReadOnlySpan<byte> bits, uint poly, uint init)
-    {
-        uint reg = init;
-        foreach (byte b in bits)
-        {
-            uint top = (reg >> 31) & 1;
-            reg <<= 1;
-            if ((top ^ (uint)(b & 1)) != 0)
-            {
-                reg ^= poly;
-            }
-        }
-
-        return reg;
-    }
 }
